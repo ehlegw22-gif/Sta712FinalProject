@@ -1,0 +1,86 @@
+```{r}
+library(tidyverse)
+library(topmodels)
+library(MASS)
+library(GGally)
+library(statmod)
+library(pscl)
+soccer <- read_csv("https://sta712-f26.github.io/project/many-analysts.csv")
+sum(soccer$games[soccer$player==unique(soccer$player)[1]])
+soccercombined=data.frame(unique(soccer$player))
+soccercombined$player<-unique(soccer$player)
+soccercombined$unique.soccer.player.=NULL
+soccer$position[soccer$player==unique(soccer$player)[13]][1]
+for (i in 1:dim(soccercombined)[1]) {
+  soccercombined$games[i]<-sum(soccer$games[soccer$player==soccercombined$player[i]])
+  soccercombined$goals[i]<-sum(soccer$goals[soccer$player==soccercombined$player[i]])
+  soccercombined$yellow[i]<-sum(soccer$yellowCards[soccer$player==soccercombined$player[i]])
+  soccercombined$yellowreds[i]<-sum(soccer$yellowReds[soccer$player==soccercombined$player[i]])
+  soccercombined$reds[i]<-sum(soccer$redCards[soccer$player==soccercombined$player[i]])
+  soccercombined$position[i]<-soccer$position[soccer$player==soccercombined$player[i]][1]
+  soccercombined$rate1[i]<-soccer$rater1[soccer$player==soccercombined$player[i]][1]
+  soccercombined$rate2[i]<-soccer$rater2[soccer$player==soccercombined$player[i]][1]
+  soccercombined$wrefIAT[i]<-sum(soccer$meanIAT[soccer$player==soccercombined$player[i]]*soccer$games[soccer$player==soccercombined$player[i]],na.rm=TRUE)/soccercombined$games[i]
+  soccercombined$wrefExp[i]<-sum(soccer$meanExp[soccer$player==soccercombined$player[i]]*soccer$games[soccer$player==soccercombined$player[i]],na.rm=TRUE)/soccercombined$games[i]
+}
+
+soccercombined$totcards<-soccercombined$yellow+soccercombined$reds+soccercombined$yellowreds
+soccercombined$meanrate<-(soccercombined$rate1+soccercombined$rate2)/2
+soccercombined$goalppg <- soccercombined$goals/soccercombined$games
+```
+
+
+```{r}
+m1 <- glm(totcards ~ meanrate + goalppg*position + wrefIAT + wrefExp + offset(log(games)),data=soccercombined, family = poisson)
+rootogram(m1)
+summary(m1)
+m2<-glm.nb(totcards ~ meanrate + goalppg*position + wrefIAT +wrefExp + offset(log(games)),data=soccercombined)
+rootogram(m2)
+summary(m2)
+lm(soccercombined$rate1~soccercombined$rate2)
+soccercombined|> ggplot(aes(x=rate1,y=rate2)) + geom_point()+geom_jitter()
+soccercombined$position[is.na(soccercombined$position)]<-'NA'
+soccercleaned<-na.omit(soccercombined)
+```
+
+
+```{r}
+m3<-glm(totcards ~ meanrate + goalppg*position + wrefIAT + offset(log(games)),data=soccercleaned, family = poisson) # not used
+m4<-glm.nb(totcards ~ meanrate + goalppg*position + wrefExp + offset(log(games)),data=soccercleaned)
+m5<-glm.nb(totcards ~ meanrate*wrefExp + goalppg*position + offset(log(games)),data=soccercleaned) # not used
+
+ggpairs(soccercombined[c('games','goals','totcards','rate1','rate2','wrefIAT','wrefExp')])
+ggpairs(soccercleanned[c('games','goals','totcards','rate1','rate2','wrefIAT','wrefExp')])
+ggpairs(soccercleaned[c('games','goals','cardpg','rate1','rate2','wrefIAT','wrefExp')])
+data.frame(x = soccercleaned$games, resids = qresid(m4)) |>
+  ggplot(aes(x = x, y = resids)) +
+  geom_point() +
+  geom_smooth() +
+  theme_bw() +
+  labs(x = "X", y = "Quantile residuals") 
+rootogram(m3) # not used
+rootogram(m4)
+summary(m4)
+summary(m5) # not used
+rootogram(m5) # not used
+data.frame(x = soccercleaned$games, resids = qresid(m5)) |>
+  ggplot(aes(x = x, y = resids)) +
+  geom_point() +
+  geom_smooth() +
+  theme_bw() +
+  labs(x = "X", y = "Quantile residuals") 
+summary(lm(rate1~rate2,data=soccercleaned))
+```
+
+
+```{r}
+boxplot(soccercombined[is.na(soccercombined$meanrate),c('games','goals','totcards','wrefIAT','wrefExp')])
+boxplot(soccercombined[c('games','goals','totcards','wrefIAT','wrefExp')])
+soccercleaned|> ggplot(aes(y=position,x=totcards)) + geom_boxplot() + labs(x='Total Cards',y='Position')
+soccercleaned|> ggplot(aes(y=position,x=games)) + geom_boxplot() + labs(x='Games',y='Position')
+soccercombined$cardpg <- soccercombined$totcards/soccercombined$games
+soccercombined|> ggplot(aes(y=is.na(meanrate),x=cardpg)) + geom_boxplot() + labs(x='Cards per Game Played',y='Contains NA Rating Value')
+soccercleaned$cardpg<-soccercleaned$totcards/soccercleaned$games
+soccercleaned |> ggplot(aes(y=position,x=cardpg)) + geom_boxplot() + labs(x="Total Cards Per Game", y='Position')
+```
+
